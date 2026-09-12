@@ -229,7 +229,7 @@ public abstract class Widget
 		_parent?.InvalidateMeasure();
 	}
 
-	public void InvalidateArrange()
+	public virtual void InvalidateArrange() // bubbles to the root canvas
 	{
 		_isArrangeDirty = true;
 		_parent?.InvalidateArrange();
@@ -304,8 +304,45 @@ public abstract class Widget
 
 	// ----- input (called by InputRouter) ------------------------------------
 
+	/// <summary>Per-widget hit test: visible, hit-testable, enabled and inside <see cref="Bounds"/>.</summary>
 	public virtual bool HitTest(Vector2 point) =>
 		IsVisible && IsHitTestVisible && IsEnabled && Bounds.Contains(point);
+
+	/// <summary>
+	/// When set, this widget clips its subtree: <see cref="HitTestTree"/> skips the subtree outside it
+	/// and drawing is cut off with <see cref="GuiRenderer.PushClip"/>. <see cref="ScrollContainer"/> is
+	/// the built-in user; the rect is normally a subset of <see cref="Bounds"/>.
+	/// </summary>
+	public virtual RectF? ClipBounds => null;
+
+	/// <summary>
+	/// Top-most-first hit test of this widget and its subtree: children before self, last child first.
+	/// A <see cref="ClipBounds"/> cuts off the *subtree* — a scrolled-out row never takes input that
+	/// belongs to a widget drawn behind the clipped area — but the widget itself stays hit-testable in
+	/// its own <see cref="Bounds"/>, because a clipped widget still owns chrome outside the clip
+	/// (<see cref="ScrollContainer"/>'s scrollbar).
+	/// </summary>
+	public virtual Widget? HitTestTree(Vector2 point)
+	{
+		if (!IsVisible || !IsHitTestVisible || !IsEnabled)
+			return null;
+
+		if (ClipBounds is not { } clip || clip.Contains(point))
+		{
+			// Walk _children, not Children: a leaf must not materialise an empty child list per hit test.
+			var children = _children;
+			if (children != null)
+			{
+				for (int i = children.Count - 1; i >= 0; i--)
+				{
+					if (children[i].HitTestTree(point) is { } hit)
+						return hit;
+				}
+			}
+		}
+
+		return HitTest(point) ? this : null;
+	}
 
 	protected virtual void OnPointerEnter()
 	{

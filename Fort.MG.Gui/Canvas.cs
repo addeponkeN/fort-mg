@@ -14,6 +14,7 @@ public class Canvas : Panel
 	private readonly InputRouter _router = new();
 	private readonly InputSnapshot _snapshot = new();
 	private readonly List<char> _textInput = new();
+	private readonly Panel _overlay = new();
 	private GuiRenderer? _renderer;
 	private bool _layoutDirty = true;
 	private bool _disposed;
@@ -23,6 +24,11 @@ public class Canvas : Panel
 		VirtualWidth = Math.Max(1, virtualWidth);
 		VirtualHeight = Math.Max(1, virtualHeight);
 		Input.OnTextInput += OnTextInput;
+
+		// The overlay is deliberately not a member of Children: it draws above the tree, hit-tests
+		// first and carries no size of its own (its children are absolutely positioned).
+		_overlay._parent = this;
+		_overlay.Name = "Overlay";
 	}
 
 	public int VirtualWidth { get; }
@@ -37,6 +43,13 @@ public class Canvas : Panel
 	public Vector2 MousePosition => Input.MouseTransformedPos(TransformMatrix);
 
 	public bool DebugDraw { get; set; }
+
+	/// <summary>
+	/// Hosts widgets that must draw above the tree and hit-test first — popups such as
+	/// <see cref="Dropdown"/>, and a natural home for future tooltips and context menus.
+	/// Children are positioned absolutely; the overlay itself has no size and is not a hit target.
+	/// </summary>
+	public Panel Overlay => _overlay;
 
 	/// <summary>Convenience: the single root child. Setting it replaces previous children.</summary>
 	public Widget? Content
@@ -77,6 +90,20 @@ public class Canvas : Panel
 		_layoutDirty = true;
 	}
 
+	/// <summary>
+	/// An arrange-only change (a moved window, a scroll offset, a popup position) has to re-run layout
+	/// too, otherwise <see cref="Update"/> would never arrange it into place.
+	/// </summary>
+	public override void InvalidateArrange()
+	{
+		base.InvalidateArrange();
+		_layoutDirty = true;
+	}
+
+	/// <summary>Overlay children (popups) are hit-tested before the widget tree.</summary>
+	public override Widget? HitTestTree(Vector2 point) =>
+		_overlay.HitTestTree(point) ?? base.HitTestTree(point);
+
 	/// <summary>Updates layout (when dirty), input routing and widget updates.</summary>
 	public void Update(GameTime gameTime)
 	{
@@ -89,10 +116,18 @@ public class Canvas : Panel
 		BuildSnapshot();
 		_router.Attach(this);
 		_router.Process(_snapshot);
-		UpdateTree((float)gameTime.ElapsedGameTime.TotalSeconds);
+
+		float delta = (float)gameTime.ElapsedGameTime.TotalSeconds;
+		UpdateTree(delta);
+		_overlay.UpdateTree(delta);
+
+		// Input and Update may both change layout (opening a popup, dragging a window, edited text),
+		// so let them have one more pass before this frame draws.
+		if (_layoutDirty)
+			PerformLayout();
 	}
 
-	/// <summary>Renders the whole tree in one batch.</summary>
+	/// <summary>Renders the whole tree in one batch, then the overlay on top of it.</summary>
 	public void Draw()
 	{
 		if (!IsVisible || _disposed)
@@ -102,16 +137,28 @@ public class Canvas : Panel
 
 		_renderer.Begin(TransformMatrix);
 		base.Draw(_renderer);
+		_overlay.Draw(_renderer);
 		if (DebugDraw)
+		{
 			DrawDebugTree(this, _renderer);
+			DrawDebugTree(_overlay, _renderer);
+		}
 		_renderer.End();
 	}
 
 	internal void PerformLayout()
 	{
+		// Cleared before the passes run: a widget that invalidates layout while it is being arranged
+		// (a popup re-measuring itself against its button) then still gets a pass in this frame.
+		_layoutDirty = false;
+
 		Measure(new Vector2(VirtualWidth, VirtualHeight));
 		Arrange(new RectF(0, 0, VirtualWidth, VirtualHeight));
-		_layoutDirty = false;
+
+		// The overlay is measured with the full canvas but arranged at zero size: its children carry
+		// explicit positions anyway, and a zero-sized overlay never swallows pointer input.
+		_overlay.Measure(new Vector2(VirtualWidth, VirtualHeight));
+		_overlay.Arrange(default);
 	}
 
 	internal void ProcessInput(InputSnapshot snapshot)

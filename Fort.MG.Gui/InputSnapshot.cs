@@ -20,6 +20,10 @@ public sealed class InputSnapshot
 	public bool RightUp;
 	public bool RightHeld;
 
+	/// <summary>
+	/// Wheel delta for this frame, in the MonoGame convention: positive is one notch up. Widgets treat a
+	/// positive delta as "scrolling back" (see <see cref="ScrollContainer.OnScroll"/>).
+	/// </summary>
 	public int ScrollDelta;
 
 	public bool ShiftDown;

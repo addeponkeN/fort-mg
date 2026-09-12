@@ -19,6 +19,12 @@ public sealed class InputRouter
 	public Widget? Captured => _captured;
 	public Widget? Focused => Focus.Focused;
 
+	/// <summary>Pointer position of the last processed snapshot, in canvas (virtual) coordinates.</summary>
+	public Vector2 PointerPosition { get; private set; }
+
+	/// <summary>True when the last processed snapshot reported a left pointer press. True for one frame only.</summary>
+	public bool PointerPressed { get; private set; }
+
 	public void Attach(Widget root)
 	{
 		if (!ReferenceEquals(_root, root))
@@ -35,6 +41,9 @@ public sealed class InputRouter
 	{
 		if (_root == null)
 			return;
+
+		PointerPosition = input.MousePosition;
+		PointerPressed = input.LeftDown;
 
 		// A widget that left the tree (or a swapped root) must not keep hover or pointer capture.
 		if (_hovered != null && !IsInTree(_hovered))
@@ -108,20 +117,12 @@ public sealed class InputRouter
 		return modifiers;
 	}
 
-	/// <summary>Top-most-first hit test: children before self, last child first.</summary>
-	public static Widget? HitTest(Widget widget, Vector2 point)
-	{
-		if (!widget.IsVisible || !widget.IsHitTestVisible || !widget.IsEnabled)
-			return null;
-
-		for (int i = widget.Children.Count - 1; i >= 0; i--)
-		{
-			if (HitTest(widget.Children[i], point) is { } hit)
-				return hit;
-		}
-
-		return widget.Bounds.Contains(point) ? widget : null;
-	}
+	/// <summary>
+	/// Top-most-first hit test: children before self, last child first. Delegates to
+	/// <see cref="Widget.HitTestTree"/> so widgets can clip their subtree (scroll containers) or
+	/// insert a layer above the tree (<see cref="Canvas.Overlay"/>).
+	/// </summary>
+	public static Widget? HitTest(Widget widget, Vector2 point) => widget.HitTestTree(point);
 
 	private bool IsInTree(Widget widget)
 	{

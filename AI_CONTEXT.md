@@ -2,11 +2,11 @@
 
 > ⚠️ **ACTIVE REFACTOR — READ THIS FIRST:** `Fort.MG.Gui` is being rewritten from scratch
 > (clean-slate breaking API). The old GUI description in §5 below is **out of date**.
-> Progress: **phases 1–3 done** (core framework, basic widgets, interactive widgets —
-> `Fort.MG.Gui` builds with 0 warnings / 0 errors); **phases 4–6 pending** (composite widgets,
-> consumer migration in Engine/Editor/Example, verification + docs).
-> The refactor is **uncommitted** on branch `auto`, and the untracked `Fort.MG.Gui.Tests`
-> project does **not** compile (see PLAN.md).
+> Progress: **phases 1–4 done** (core framework, basic widgets, interactive widgets, composite
+> widgets — `Fort.MG.Gui` builds with 0 warnings / 0 errors); **phases 5–6 pending** (consumer
+> migration in Engine/Editor/Example, verification + docs).
+> The phase 1–3 rewrite is committed (commit `447f031`); phase 4 is **uncommitted** on branch `auto`,
+> and the tracked `Fort.MG.Gui.Tests` project does **not** compile (see PLAN.md).
 > Start at **`Fort.MG.Gui/PLAN.md`** — it has the full plan, current status, next steps and the
 > old-API → new-API migration mapping.
 

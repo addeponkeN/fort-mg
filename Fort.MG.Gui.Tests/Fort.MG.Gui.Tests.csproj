@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Fort.MG.Gui.Tests</AssemblyName>
+    <RootNamespace>Fort.MG.Gui.Tests</RootNamespace>
+    <!-- Headless: never creates a GraphicsDevice, so a plain console exe is enough. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fort.MG.Gui\Fort.MG.Gui.csproj" />
+  </ItemGroup>
+
+</Project>

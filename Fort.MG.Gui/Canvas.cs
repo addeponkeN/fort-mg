@@ -1,191 +1,192 @@
-﻿using Fort.MG.Gui.Components;
-using Fort.MG.VirtualViewports;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace Fort.MG.Gui;
 
-public class Canvas : Container
+/// <summary>
+/// Root widget and orchestration point: owns input routing, focus, layout and rendering
+/// for a virtual resolution. The tree renders through one <see cref="GuiRenderer"/> with
+/// the virtual-viewport transform; widgets never touch SpriteBatch themselves.
+/// </summary>
+public class Canvas : Panel
 {
-	public static Matrix DefaultScaleTransform => Matrix.CreateScale(Screen.Width / 1280f, Screen.Height / 720f, 1f);
+	private readonly InputRouter _router = new();
+	private readonly InputSnapshot _snapshot = new();
+	private readonly List<char> _textInput = new();
+	private GuiRenderer? _renderer;
+	private bool _layoutDirty = true;
+	private bool _disposed;
 
-	private readonly FocusManager _focusManager = new();
-	private RenderTarget2D _target;
+	public Canvas(int virtualWidth = 1280, int virtualHeight = 720)
+	{
+		VirtualWidth = Math.Max(1, virtualWidth);
+		VirtualHeight = Math.Max(1, virtualHeight);
+		Input.OnTextInput += OnTextInput;
+	}
 
-	public List<Window> Windows { get; private set; } = new();
-	protected List<GuiComponent> _items = new();
+	public int VirtualWidth { get; }
+	public int VirtualHeight { get; }
 
-	internal SpriteBatch Sb;
-
-	public VirtualViewport VirtualViewport { get; set; }
-	public Matrix TransformMatrix => VirtualViewport.Matrix;
-
-	public BlendState BlendState { get; set; } = BlendState.AlphaBlend;
-	public SamplerState SamplerState { get; set; } = SamplerState.PointClamp;
-
+	public new Theme Theme { get; } = new();
+	public GuiResources Resources { get; } = new();
+	public FocusManager Focus => _router.Focus;
+	public InputRouter Router => _router;
+	public Widget? Hovered => _router.Hovered;
+	public Widget? Focused => _router.Focused;
 	public Vector2 MousePosition => Input.MouseTransformedPos(TransformMatrix);
-	public GuiComponent FocusedComponent => _focusManager.FocusedComponent;
 
-	public bool FitScreen { get; set; } = true;
+	public bool DebugDraw { get; set; }
 
-	public Canvas(int virtualWidth = 0, int virtualHeight = 0)
+	/// <summary>Convenience: the single root child. Setting it replaces previous children.</summary>
+	public Widget? Content
 	{
-		GuiContent.Load();
-		Sb = Graphics.SpriteBatch;
-		AutoSize = false;
-		VirtualViewport = new();
-		UpdateCanvasSize();
-
-		virtualWidth = virtualWidth > 0 ? virtualWidth : Screen.Width;
-		virtualHeight = virtualHeight > 0 ? virtualHeight : Screen.Height;
-		SetVirtualSize(virtualWidth, virtualHeight);
-
-		Screen.OnScreenSizeChanged += UpdateCanvasSize;
-	}
-
-	public T? GetWindow<T>() where T : Window
-	{
-		return Windows.Find(w => w is T) as T;
-	}
-
-	private void UpdateCanvasSize()
-	{
-		if (FitScreen)
+		get => Children.Count > 0 ? Children[0] : null;
+		set
 		{
-			Size = new Vector2(Screen.Width, Screen.Height);
-			_target?.Dispose();
-			_target = new RenderTarget2D(Graphics.GraphicsDevice, Screen.Width, Screen.Height, false, SurfaceFormat.Color, DepthFormat.Depth24);
+			if (ReferenceEquals(Content, value))
+				return;
+
+			if (Children.Count > 0)
+				Children.RemoveAt(0);
+
+			if (value != null)
+				Children.Add(value);
 		}
 	}
 
-	public void SetVirtualSize(int w, int h)
+	public Matrix TransformMatrix
 	{
-		VirtualViewport = new VirtualViewportScaling(w, h);
-	}
-
-	public void AddWindow(Window window)
-	{
-		AddItem(window);
-    }
-
-    public override void AddItem(GuiComponent item)
-	{
-		item.Canvas = this;
-		item.Parent = this;
-		Items.Add(item);
-
-		if (item is Window w)
+		get
 		{
-			Windows.Insert(0, w);
-		}
-		else
-		{
-			_items.Add(item);
-		}
+			int screenWidth = Screen.Width;
+			int screenHeight = Screen.Height;
+			if (screenWidth <= 0 || screenHeight <= 0)
+				return Matrix.Identity;
 
-		if (item is Container c)
-		{
-			foreach (var containerItem in c.Items)
-			{
-				containerItem._canvas = this;
-			}
+			return Matrix.CreateScale(
+				screenWidth / (float)VirtualWidth,
+				screenHeight / (float)VirtualHeight,
+				1f);
 		}
 	}
 
-	public override void Start()
+	public override void InvalidateMeasure()
 	{
-		_focusManager.Update(this);
-		base.Start();
+		base.InvalidateMeasure();
+		_layoutDirty = true;
 	}
 
-	public override void RemoveItem(GuiComponent item)
+	/// <summary>Updates layout (when dirty), input routing and widget updates.</summary>
+	public void Update(GameTime gameTime)
 	{
-		item._canvas = null;
-		Items.Remove(item);
-		if (item is Window w)
+		if (!IsVisible || _disposed)
+			return;
+
+		if (_layoutDirty)
+			PerformLayout();
+
+		BuildSnapshot();
+		_router.Attach(this);
+		_router.Process(_snapshot);
+		UpdateTree((float)gameTime.ElapsedGameTime.TotalSeconds);
+	}
+
+	/// <summary>Renders the whole tree in one batch.</summary>
+	public void Draw()
+	{
+		if (!IsVisible || _disposed)
+			return;
+
+		_renderer ??= new GuiRenderer(Graphics.SpriteBatch);
+
+		_renderer.Begin(TransformMatrix);
+		base.Draw(_renderer);
+		if (DebugDraw)
+			DrawDebugTree(this, _renderer);
+		_renderer.End();
+	}
+
+	internal void PerformLayout()
+	{
+		Measure(new Vector2(VirtualWidth, VirtualHeight));
+		Arrange(new RectF(0, 0, VirtualWidth, VirtualHeight));
+		_layoutDirty = false;
+	}
+
+	internal void ProcessInput(InputSnapshot snapshot)
+	{
+		_router.Attach(this);
+		_router.Process(snapshot);
+	}
+
+	protected override void ArrangeOverride(RectF final)
+	{
+		// A single root child fills the canvas unless it has an explicit size.
+		if (Children.Count == 1 && Children[0].Size == null)
 		{
-			Windows.Remove(w);
+			Children[0].Arrange(new RectF(0, 0, final.Width, final.Height));
+			return;
 		}
-		else
+
+		base.ArrangeOverride(final);
+	}
+
+	private void BuildSnapshot()
+	{
+		_snapshot.MousePosition = Input.MouseTransformedPos(TransformMatrix);
+		_snapshot.LeftDown = Input.LeftClick;
+		_snapshot.LeftUp = Input.LeftRelease;
+		_snapshot.LeftHeld = Input.LeftHold;
+		_snapshot.RightDown = Input.RightClick;
+		_snapshot.RightUp = Input.RightRelease;
+		_snapshot.RightHeld = Input.RightHold;
+		_snapshot.ScrollDelta = Input.ScrollValue - Input.ScrollValueOld;
+		_snapshot.ShiftDown = Input.ShiftDown;
+		_snapshot.CtrlDown = Input.CtrlDown;
+
+		_snapshot.KeysPressed.Clear();
+		var current = Input.KeyState;
+		var previous = Input.KeyStateOld;
+		for (int i = 1; i < 256; i++)
 		{
-			_items.Remove(item);
+			var key = (Keys)i;
+			if (current.IsKeyDown(key) && previous.IsKeyUp(key))
+				_snapshot.KeysPressed.Add(key);
+		}
+
+		_snapshot.TextCharacters.Clear();
+		_snapshot.TextCharacters.AddRange(_textInput);
+		_textInput.Clear();
+	}
+
+	private void OnTextInput(TextInputEventArgs e)
+	{
+		if (!_disposed && e.Character != '\0' && e.Character != '\r' && e.Character != '\n')
+			_textInput.Add(e.Character);
+	}
+
+	private static void DrawDebugTree(Widget widget, GuiRenderer renderer)
+	{
+		if (widget is not Fort.MG.Gui.Canvas)
+			renderer.DrawRectBorder(widget.Bounds, Color.MonoGameOrange, 1f);
+
+		for (int i = 0; i < widget.Children.Count; i++)
+		{
+			var child = widget.Children[i];
+			if (child.IsVisible)
+				DrawDebugTree(child, renderer);
 		}
 	}
 
-	public override void Update(GameTime gt)
+	public void Dispose()
 	{
-		var inputHandlerArgs = new InputHandlerArgs(MousePosition);
+		if (_disposed)
+			return;
 
-		UpdateInput(inputHandlerArgs);
-		base.Update(gt);
+		_disposed = true;
+		Input.OnTextInput -= OnTextInput;
+		_renderer?.Dispose();
+		Resources.Dispose();
 	}
-
-	public override void UpdateInput(InputHandlerArgs args)
-	{
-		base.UpdateInput(args);
-
-		_focusManager.UpdateInput(args);
-		if (Input.LeftClick)
-		{
-			_focusManager.HandleMouseClick(MousePosition);
-		}
-	}
-
-	public void Render()
-	{
-		var gd = Sb.GraphicsDevice;
-
-		foreach (var win in Windows)
-		{
-			if (!win.IsVisible) continue;
-			win.DrawTarget();
-		}
-
-		gd.SetRenderTarget(_target);
-		gd.Clear(Color.Transparent);
-
-		foreach (var win in Windows)
-		{
-			if (!win.IsVisible) continue;
-			win.Draw();
-		}
-
-		Sb.Begin(SpriteSortMode.Deferred,
-			BlendState.AlphaBlend,
-			SamplerState.PointClamp,
-			null, null, null,
-			TransformMatrix);
-		foreach (var item in _items)
-		{
-			if (!item.IsVisible)
-				continue;
-			item.Draw();
-		}
-		_focusManager.DrawSelection();
-		Sb.End();
-
-		Graphics.BeginText();
-		foreach (var item in _items)
-		{
-			if (!item.IsVisible)
-				continue;
-			item.DrawText();
-		}
-		Sb.End();
-
-	}
-
-	public override void Draw()
-	{
-		Sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, samplerState: SamplerState.PointClamp);
-		Sb.Draw(_target, Vector2.Zero, Color.White);
-		Sb.End();
-
-	}
-
-	public override void DrawDebug()
-	{
-		base.DrawDebug();
-	}
-
 }

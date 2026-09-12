@@ -1,112 +1,118 @@
-﻿using Fort.MG.Extensions;
-using Fort.MG.Gui.Components;
-using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
 namespace Fort.MG.Gui;
 
-public class FocusManager
+/// <summary>
+/// Tracks the single keyboard-focused widget. Pure logic — no MonoGame device access,
+/// so it is headless-testable. Allocations: one reusable buffer for focus traversal.
+/// </summary>
+public sealed class FocusManager
 {
-	private Container _rootContainer;
-	public GuiComponent? FocusedComponent { get; private set; }
+	private Widget? _root;
+	private Widget? _focused;
+	private readonly List<Widget> _focusables = new();
 
-	private GuiComponent _lastFocusedComponent;
+	public Widget? Focused => _focused;
 
-	public void Update(Container rootContainer)
+	public void Attach(Widget root)
 	{
-		_rootContainer = rootContainer;
+		_root = root;
+		if (_focused != null && !IsInTree(_focused))
+			ClearFocus();
 	}
 
-	private IEnumerable<GuiComponent> GetAllComponents(GuiComponent component)
+	public void SetFocus(Widget? widget)
 	{
-		if (!component?.IsEnabled ?? false) yield break;
+		if (widget == _focused)
+			return;
 
-		yield return component;
-
-		if (component is Container container)
+		if (widget == null || !widget.IsFocusable || !widget.IsVisible || !widget.IsEnabled || !IsInTree(widget))
 		{
-			foreach (var child in container.Items)
-			{
-				foreach (var descendant in GetAllComponents(child))
-					yield return descendant;
-			}
+			ClearFocus();
+			return;
 		}
-	}
 
-	private bool IsComponentInTree(GuiComponent component)
-	{
-		return _rootContainer != null && GetAllComponents(_rootContainer).Contains(component);
-	}
-
-	public void SetFocus(GuiComponent? component)
-	{
-		if (FocusedComponent == component) return;
-
-		FocusedComponent?.OnFocus(false);
-
-		if (component != null && component.IsEnabled && IsComponentInTree(component) && component.IsFocusable)
-		{
-			FocusedComponent = component;
-			FocusedComponent.OnFocus(true);
-			_lastFocusedComponent = FocusedComponent;
-		}
-		else
-		{
-			FocusedComponent = null;
-		}
+		_focused?.SetFocused(false);
+		_focused = widget;
+		_focused.SetFocused(true);
 	}
 
 	public void ClearFocus()
 	{
-		if (FocusedComponent != null)
+		if (_focused == null)
+			return;
+
+		_focused.SetFocused(false);
+		_focused = null;
+	}
+
+	public void CycleFocus(int direction)
+	{
+		if (_root == null)
+			return;
+
+		_focusables.Clear();
+		CollectFocusables(_root, _focusables);
+
+		if (_focusables.Count == 0)
 		{
-			FocusedComponent.OnFocus(false);
-			FocusedComponent = null;
+			ClearFocus();
+			return;
+		}
+
+		int index = _focused != null ? _focusables.IndexOf(_focused) : -1;
+		int count = _focusables.Count;
+		int next = index < 0
+			? (direction >= 0 ? 0 : count - 1)
+			: ((index + direction) % count + count) % count;
+		SetFocus(_focusables[next]);
+	}
+
+	/// <summary>Handles Tab / Enter / Space. Returns true when the key was consumed.</summary>
+	public bool HandleKey(Keys key, bool shiftDown)
+	{
+		switch (key)
+		{
+			case Keys.Tab:
+				CycleFocus(shiftDown ? -1 : 1);
+				return true;
+			case Keys.Enter:
+			case Keys.Space:
+				if (_focused != null)
+				{
+					_focused.Activate();
+					return true;
+				}
+
+				return false;
+			default:
+				return false;
 		}
 	}
 
-	public void HandleMouseClick(Vector2 mousePosition)
+	private bool IsInTree(Widget widget)
 	{
-		var allComponents = GetAllComponents(_rootContainer).ToList();
-		if (allComponents.Count <= 0) return;
-		var newFocus = allComponents.LastOrDefault(c => c != null && c.IsFocusable && c.IsVisible && c.Bounds.Contains(mousePosition));
+		if (_root == null)
+			return false;
 
-		SetFocus(newFocus);
-	}
-
-	private void CycleFocus(int direction)
-	{
-		var focusableComponents = GetAllComponents(_rootContainer)
-			.Where(c => c.IsFocusable && c.IsVisible)
-			.ToList();
-
-		if (focusableComponents.Count == 0) return;
-
-		int count = focusableComponents.Count;
-		int startIndex = FocusedComponent != null ? focusableComponents.IndexOf(FocusedComponent) : -1;
-
-		int nextIndex = (startIndex + direction + count) % count;
-
-		SetFocus(focusableComponents[nextIndex]);
-	}
-
-	//hmm
-	public void DrawSelection()
-	{
-		if (FocusedComponent == null) return;
-		//FocusedComponent.Bounds.DrawLined(Color.White);
-	}
-
-	public void UpdateInput(InputHandlerArgs frameInputHandler)
-	{
-		if (Input.KeyClick(Keys.Tab))
+		for (Widget? current = widget; current != null; current = current.Parent)
 		{
-			int direction = Input.ShiftDown ? -1 : 1;
-			CycleFocus(direction);
+			if (current == _root)
+				return true;
 		}
-		else if (FocusedComponent != null && Input.KeyClick(Keys.Enter))
-		{
-			FocusedComponent.OnTrigger();
-		}
+
+		return false;
+	}
+
+	private static void CollectFocusables(Widget widget, List<Widget> output)
+	{
+		if (!widget.IsVisible || !widget.IsEnabled)
+			return;
+
+		if (widget.IsFocusable)
+			output.Add(widget);
+
+		for (int i = 0; i < widget.Children.Count; i++)
+			CollectFocusables(widget.Children[i], output);
 	}
 }

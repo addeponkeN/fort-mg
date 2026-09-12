@@ -201,7 +201,7 @@ public class Entity : BaseObject
 
         if (comp is IFortRenderable renderable)
         {
-            _collection.RemoveRenderable(renderable);
+            _collection?.RemoveRenderable(renderable);
         }
 
         Components.Remove(comp);

@@ -1,7 +1,6 @@
 using Fort.MG.Editor.Fields;
 using Fort.MG.EntitySystem;
 using Fort.MG.Gui;
-using Fort.MG.Gui.Components;
 using Microsoft.Xna.Framework;
 
 namespace Fort.MG.Editor.Panels;
@@ -9,6 +8,10 @@ namespace Fort.MG.Editor.Panels;
 /// <summary>
 /// Base for the editor's floating panels. Each panel owns a <see cref="Window"/> that the
 /// <see cref="EntityEditorSystem"/> adds to its canvas, and refreshes itself from the session.
+///
+/// The window only paints chrome and hosts a single vertical <see cref="StackPanel"/>: the base
+/// panel layout places every positionless child at the same content origin, so the panel's rows have
+/// to be stacked explicitly.
 /// </summary>
 public abstract class EditorPanel
 {
@@ -16,17 +19,26 @@ public abstract class EditorPanel
 
 	public Window Window { get; }
 
+	/// <summary>Vertical host for the panel's rows.</summary>
+	protected StackPanel Content { get; }
+
 	protected EditorPanel(EntityEditorSession session, string title, Vector2 position, Vector2 size)
 	{
 		Session = session;
 		Window = new Window
 		{
 			Name = title,
+			Title = title,
 			Position = position,
 			Size = size,
-			AutoSize = false,
 		};
-		Window.AddItem(new Label { Text = title, Foreground = Color.White });
+
+		Content = new StackPanel
+		{
+			Orientation = Orientation.Vertical,
+			Spacing = 4,
+		};
+		Window.Children.Add(Content);
 	}
 
 	/// <summary>Called once per frame while the editor is open.</summary>
@@ -37,16 +49,15 @@ public abstract class EditorPanel
 	protected static Button MakeButton(string text, Action onClick, float width = 76f)
 	{
 		var button = new Button { Text = text, Size = new Vector2(width, 24f) };
-		button.OnClick += onClick;
+		button.Clicked += onClick;
 		return button;
 	}
 
-	protected static Label RowLabel(string text)
+	protected static Label RowLabel(string text) => new()
 	{
-		var label = new Label { Text = text, Foreground = StyleManager.Foreground2Color };
-		label.Size = new Vector2(130f, label.Size.Y);
-		return label;
-	}
+		Text = text,
+		Size = new Vector2(130f, 20f),
+	};
 }
 
 /// <summary>Save / reload / undo / redo / new, plus add-child and delete for the selected entity.</summary>
@@ -60,24 +71,23 @@ public sealed class ToolbarPanel : EditorPanel
 	{
 		var row = new StackPanel
 		{
-			ItemOrientation = Orientation.Horizontal,
+			Orientation = Orientation.Horizontal,
 			Spacing = 4,
-			AutoSize = true,
 		};
 
-		row.AddItem(MakeButton("Save", () => Session.Save()));
-		row.AddItem(MakeButton("Reload", () => Session.Reload()));
+		row.Children.Add(MakeButton("Save", () => Session.Save()));
+		row.Children.Add(MakeButton("Reload", () => Session.Reload()));
 
 		_undo = MakeButton("Undo", () => Session.Undo());
 		_redo = MakeButton("Redo", () => Session.Redo());
-		row.AddItem(_undo);
-		row.AddItem(_redo);
+		row.Children.Add(_undo);
+		row.Children.Add(_redo);
 
-		row.AddItem(MakeButton("New", () => Session.NewTemplate("untitled")));
-		row.AddItem(MakeButton("Add Child", OnAddChild, 90f));
-		row.AddItem(MakeButton("Delete", OnDelete));
+		row.Children.Add(MakeButton("New", () => Session.NewTemplate("untitled")));
+		row.Children.Add(MakeButton("Add Child", OnAddChild, 90f));
+		row.Children.Add(MakeButton("Delete", OnDelete));
 
-		Window.AddItem(row);
+		Content.Children.Add(row);
 	}
 
 	private void OnAddChild()
@@ -102,7 +112,7 @@ public sealed class ToolbarPanel : EditorPanel
 /// <summary>Lists the mapped template files and loads the clicked one.</summary>
 public sealed class TemplateBrowserPanel : EditorPanel
 {
-	private readonly ListBox _list = new() { Spacing = 2, Size = new Vector2(200f, 200f) };
+	private readonly ListBox _list = new() { ItemSpacing = 2, Size = new Vector2(200f, 200f) };
 
 	private List<string> _names = new();
 	private bool _suppressSelection;
@@ -110,9 +120,9 @@ public sealed class TemplateBrowserPanel : EditorPanel
 	public TemplateBrowserPanel(EntityEditorSession session, Vector2 position)
 		: base(session, "Templates", position, new Vector2(220f, 290f))
 	{
-		_list.SelectedItemChangedEvent += _ => OnSelected();
-		Window.AddItem(_list);
-		Window.AddItem(MakeButton("Refresh", Refresh, 100f));
+		_list.SelectionChanged += _ => OnSelected();
+		Content.Children.Add(_list);
+		Content.Children.Add(MakeButton("Refresh", Refresh, 100f));
 		Refresh();
 	}
 
@@ -125,9 +135,8 @@ public sealed class TemplateBrowserPanel : EditorPanel
 		_list.SelectedIndex = -1;
 
 		foreach (var name in _names)
-			_list.AddItem(new Label { Text = name, Foreground = StyleManager.Foreground1Color });
+			_list.AddItem(new Label { Text = name });
 
-		_list.UpdateItemTransforms();
 		_suppressSelection = false;
 	}
 
@@ -147,7 +156,7 @@ public sealed class TemplateBrowserPanel : EditorPanel
 /// <summary>Depth-first tree of the working entity and its children; click selects an entity.</summary>
 public sealed class HierarchyPanel : EditorPanel
 {
-	private readonly ListBox _list = new() { Spacing = 2, Size = new Vector2(220f, 200f) };
+	private readonly ListBox _list = new() { ItemSpacing = 2, Size = new Vector2(220f, 200f) };
 	private readonly List<Entity> _entities = new();
 
 	private int _lastStructure = -1;
@@ -156,9 +165,9 @@ public sealed class HierarchyPanel : EditorPanel
 	public HierarchyPanel(EntityEditorSession session, Vector2 position)
 		: base(session, "Hierarchy", position, new Vector2(240f, 300f))
 	{
-		_list.SelectedItemChangedEvent += _ => OnSelected();
-		Window.AddItem(_list);
-		Window.AddItem(MakeButton("Add Child", () =>
+		_list.SelectionChanged += _ => OnSelected();
+		Content.Children.Add(_list);
+		Content.Children.Add(MakeButton("Add Child", () =>
 		{
 			if (Session.SelectedEntity != null)
 				Session.AddChild(Session.SelectedEntity);
@@ -190,12 +199,11 @@ public sealed class HierarchyPanel : EditorPanel
 					Text = new string(' ', Depth(entity) * 2) + (entity.Name ?? "<unnamed>"),
 					Foreground = ReferenceEquals(entity, Session.SelectedEntity)
 						? Color.Orange
-						: StyleManager.Foreground1Color,
+						: (Color?)null,
 				});
 			}
 		}
 
-		_list.UpdateItemTransforms();
 		_suppressSelection = false;
 	}
 
@@ -231,7 +239,7 @@ public sealed class HierarchyPanel : EditorPanel
 /// </summary>
 public sealed class InspectorPanel : EditorPanel
 {
-	private readonly StackPanel _content = new() { AutoSize = true, Spacing = 3 };
+	private readonly StackPanel _content = new() { Spacing = 3 };
 	private readonly Dropdown _addComponent = new();
 
 	private Entity? _lastEntity;
@@ -241,12 +249,16 @@ public sealed class InspectorPanel : EditorPanel
 	public InspectorPanel(EntityEditorSession session, Vector2 position)
 		: base(session, "Inspector", position, new Vector2(380f, 470f))
 	{
-		_addComponent.Items = new List<string>(ComponentFieldModel.GetComponentNames());
-		_addComponent.OnSelectionChanged += name => Session.AddComponent(name);
+		_addComponent.SetItems(ComponentFieldModel.GetComponentNames());
+		_addComponent.SelectionChanged += name =>
+		{
+			if (name != null)
+				Session.AddComponent(name);
+		};
 
-		Window.AddItem(_content);
-		Window.AddItem(new Label { Text = "add component", Foreground = StyleManager.Foreground2Color });
-		Window.AddItem(_addComponent);
+		Content.Children.Add(_content);
+		Content.Children.Add(new Label { Text = "add component" });
+		Content.Children.Add(_addComponent);
 
 		Rebuild();
 	}
@@ -273,21 +285,21 @@ public sealed class InspectorPanel : EditorPanel
 		_lastComponent = Session.SelectedComponent;
 		_lastComponentCount = entity?.Components.Count ?? 0;
 
-		_content.Items.Clear();
+		_content.Children.Clear();
 
 		if (entity == null)
 		{
-			_content.AddItem(new Label { Text = "no entity selected", Foreground = Color.Gray });
+			_content.Children.Add(new Label { Text = "no entity selected", Foreground = Color.Gray });
 			return;
 		}
 
-		var nameRow = new StackPanel { ItemOrientation = Orientation.Horizontal, Spacing = 4, AutoSize = true };
-		nameRow.AddItem(RowLabel("name"));
-		nameRow.AddItem(FieldWidgets.MakeTextBox(entity.Name ?? string.Empty, text => Session.SetEntityName(entity, text)));
-		_content.AddItem(nameRow);
+		var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+		nameRow.Children.Add(RowLabel("name"));
+		nameRow.Children.Add(FieldWidgets.MakeTextBox(entity.Name ?? string.Empty, text => Session.SetEntityName(entity, text)));
+		_content.Children.Add(nameRow);
 
-		_content.AddItem(new Label { Text = "transform", Foreground = Color.DarkKhaki });
-		_content.AddItem(VectorRow("position",
+		_content.Children.Add(new Label { Text = "transform", Foreground = Color.DarkKhaki });
+		_content.Children.Add(VectorRow("position",
 			[entity.Transform.LocalPosition3.X, entity.Transform.LocalPosition3.Y, entity.Transform.LocalPosition3.Z],
 			parts => new Vector3(parts[0], parts[1], parts[2]),
 			value =>
@@ -295,7 +307,7 @@ public sealed class InspectorPanel : EditorPanel
 				entity.Transform.LocalPosition3 = (Vector3)value;
 				Session.Commit();
 			}));
-		_content.AddItem(VectorRow("size",
+		_content.Children.Add(VectorRow("size",
 			[entity.Transform.Size.X, entity.Transform.Size.Y],
 			parts => new Vector2(parts[0], parts[1]),
 			value =>
@@ -309,37 +321,37 @@ public sealed class InspectorPanel : EditorPanel
 			if (component is Transform)
 				continue;
 
-			_content.AddItem(ComponentHeader(component));
+			_content.Children.Add(ComponentHeader(component));
 
 			var fields = ComponentFieldModel.GetFields(component.GetType());
 			if (fields.Count == 0)
 			{
-				_content.AddItem(new Label { Text = "  (no serializable fields)", Foreground = Color.Gray });
+				_content.Children.Add(new Label { Text = "  (no serializable fields)", Foreground = Color.Gray });
 				continue;
 			}
 
 			foreach (var field in fields)
-				_content.AddItem(new PropertyRow(Session, component, field));
+				_content.Children.Add(new PropertyRow(Session, component, field));
 		}
 	}
 
 	private StackPanel ComponentHeader(Component component)
 	{
-		var row = new StackPanel { ItemOrientation = Orientation.Horizontal, Spacing = 4, AutoSize = true };
-		row.AddItem(new Label
+		var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+		row.Children.Add(new Label
 		{
 			Text = ComponentFieldModel.GetComponentTypeName(component.GetType()) + ":",
 			Foreground = Color.DarkKhaki,
 		});
-		row.AddItem(MakeButton("remove", () => Session.RemoveComponent(component), 70f));
+		row.Children.Add(MakeButton("remove", () => Session.RemoveComponent(component), 70f));
 		return row;
 	}
 
 	private static StackPanel VectorRow(string label, float[] initial, Func<float[], object> build, Action<object> commit)
 	{
-		var row = new StackPanel { ItemOrientation = Orientation.Horizontal, Spacing = 4, AutoSize = true };
-		row.AddItem(RowLabel(label));
-		row.AddItem(FieldWidgets.MakeNumericVectorRow(initial, build, commit));
+		var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+		row.Children.Add(RowLabel(label));
+		row.Children.Add(FieldWidgets.MakeNumericVectorRow(initial, build, commit));
 		return row;
 	}
 }

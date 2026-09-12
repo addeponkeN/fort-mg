@@ -1,5 +1,5 @@
 ﻿using Fort.MG.EntitySystem;
-using Fort.MG.Gui.Components;
+using Fort.MG.Gui;
 using Fort.Utility;
 using Microsoft.Xna.Framework;
 
@@ -17,12 +17,14 @@ public class SystemMessageSystem : EngineSystem, IFortDrawableGui
     }
 
     private List<SysMessage> _messages = new();
-    private TextRenderer _textRenderer;
+    // Created at Start (resources) / on first draw (renderer); the non-null seed documents that.
+    private GuiResources _resources = null!;
+    private GuiRenderer _renderer = null!;
 
     public override void Start()
     {
         base.Start();
-        _textRenderer = new();
+        _resources = new();
     }
 
     public void AddMessage(string text, bool isError = false)
@@ -69,6 +71,13 @@ public class SystemMessageSystem : EngineSystem, IFortDrawableGui
 
     public void DrawGui()
     {
+        var font = _resources.GetDefaultFont();
+        if (font == null)
+            return;
+
+        _renderer ??= new GuiRenderer(Graphics.SpriteBatch);
+        _renderer.Begin(Matrix.Identity);
+
         var origin = new Vector2(Screen.Dimensions.X * 0.5f, Screen.Dimensions.Y * 0.2f);
         var lineHeight = 18f;
 
@@ -77,19 +86,19 @@ public class SystemMessageSystem : EngineSystem, IFortDrawableGui
             var msgIndex = _messages.Count - 1 - i;
             var message = _messages[msgIndex];
 
-            _textRenderer.Text = msgIndex == _messages.Count - 1
+            var text = msgIndex == _messages.Count - 1
                 ? $"-- {message.DisplayText} --"
                 : message.DisplayText;
 
-            var size = _textRenderer.GetSize();
-            _textRenderer.Color = message.IsError ? Color.Red : Color.WhiteSmoke;
+            var size = _renderer.MeasureText(font, text);
+            var color = message.IsError ? Color.Red : Color.WhiteSmoke;
 
-            _textRenderer.Position = new Vector2(
+            _renderer.DrawText(font, text, new Vector2(
                 origin.X - size.X / 2f,
                 origin.Y - (i * lineHeight)
-            );
-
-            _textRenderer.DrawText();
+            ), color);
         }
+
+        _renderer.End();
     }
 }

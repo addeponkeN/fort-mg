@@ -1,6 +1,5 @@
 using System.Globalization;
 using Fort.MG.Gui;
-using Fort.MG.Gui.Components;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -21,7 +20,7 @@ public static class FieldWidgets
 
 	/// <summary>
 	/// 1x1 white texture the colour swatch is tinted with. The editor owns its own copy rather than
-	/// reaching into Fort.MG.Gui's internal <c>GuiContent</c>.
+	/// reaching into the Gui library's internal white pixel.
 	/// </summary>
 	private static Texture2D SwatchTexture
 	{
@@ -39,18 +38,15 @@ public static class FieldWidgets
 
 	public static TextBox MakeTextBox(string text, Action<string> onChanged)
 	{
+		// The widget carries its text directly (there is no Start()/EditLabel indirection any more),
+		// so the initial value is in place before the framework's first update.
 		var box = new TextBox
 		{
 			Size = new Vector2(120f, 20f),
-			Foreground = StyleManager.Foreground1Color,
+			Text = text,
 		};
 
-		// TextBox builds its EditLabel in Start() and only surfaces edits through it, so start the
-		// widget now and seed the initial text before the framework's first update.
-		box.Start();
-		box.EditLabel.Text = text;
-		box.EditLabel.OnTextChanged += args => onChanged(args.Text);
-
+		box.TextChanged += onChanged;
 		return box;
 	}
 
@@ -58,9 +54,8 @@ public static class FieldWidgets
 	{
 		var row = new StackPanel
 		{
-			ItemOrientation = Orientation.Horizontal,
+			Orientation = Orientation.Horizontal,
 			Spacing = 2,
-			AutoSize = true,
 		};
 
 		var parts = (float[])initial.Clone();
@@ -68,7 +63,7 @@ public static class FieldWidgets
 		for (var i = 0; i < parts.Length; i++)
 		{
 			var index = i;
-			row.AddItem(MakeTextBox(Format(parts[index]), text =>
+			row.Children.Add(MakeTextBox(Format(parts[index]), text =>
 			{
 				if (!TryParseFloat(text, out var parsed))
 					return;
@@ -85,33 +80,32 @@ public static class FieldWidgets
 	{
 		var row = new StackPanel
 		{
-			ItemOrientation = Orientation.Horizontal,
+			Orientation = Orientation.Horizontal,
 			Spacing = 2,
-			AutoSize = true,
 		};
 
 		var swatch = new Image
 		{
 			Texture = SwatchTexture,
-			Source = new Rectangle(0, 0, 1, 1),
+			SourceRectangle = new Rectangle(0, 0, 1, 1),
 			Size = new Vector2(18f, 18f),
-			Foreground = initial,
+			Tint = initial,
 		};
-		row.AddItem(swatch);
+		row.Children.Add(swatch);
 
 		var channels = new[] { initial.R, initial.G, initial.B, initial.A };
 
 		for (var i = 0; i < channels.Length; i++)
 		{
 			var index = i;
-			row.AddItem(MakeTextBox(channels[index].ToString(CultureInfo.InvariantCulture), text =>
+			row.Children.Add(MakeTextBox(channels[index].ToString(CultureInfo.InvariantCulture), text =>
 			{
 				if (!byte.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var channel))
 					return;
 
 				channels[index] = channel;
 				var colour = new Color(channels[0], channels[1], channels[2], channels[3]);
-				swatch.Foreground = colour;
+				swatch.Tint = colour;
 				commit(colour);
 			}));
 		}

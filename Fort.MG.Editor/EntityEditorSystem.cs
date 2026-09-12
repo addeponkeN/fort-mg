@@ -12,11 +12,11 @@ namespace Fort.MG.Editor;
 /// <see cref="ToggleKey"/>; while closed it updates and draws nothing, so it never consumes gameplay
 /// input or frame time.
 ///
-/// Draw contract: <see cref="Canvas"/> owns a render target and issues its own
-/// <c>SpriteBatch.Begin/End</c>, so <see cref="RenderGui"/> and <see cref="DrawGui"/> must be called
-/// from a point where no batch is open (the same place a scene draws its canvas). The system is
-/// intentionally NOT wired through <see cref="IFortDrawableGui"/>, because the global
-/// <c>EngineSystemManager.DrawGui</c> pass runs inside an ambient batch.
+/// Draw contract: <see cref="Canvas"/> issues its own <c>SpriteBatch.Begin/End</c> through its
+/// GuiRenderer, so <see cref="DrawGui"/> must be called from a point where no batch is open (the same
+/// place a scene draws its canvas). The system is intentionally NOT wired through
+/// <see cref="IFortDrawableGui"/>, because the global <c>EngineSystemManager.DrawGui</c> pass is
+/// engine-owned; the game calls <see cref="DrawGui"/> explicitly.
 /// </summary>
 public class EntityEditorSystem : EngineSystem
 {
@@ -44,10 +44,10 @@ public class EntityEditorSystem : EngineSystem
 		AddPanel(new HierarchyPanel(Session, new Vector2(250f, 100f)));
 		AddPanel(new InspectorPanel(Session, new Vector2(505f, 100f)));
 
-		// Sits to the right of the panels so it never draws over them: the canvas draws its
-		// non-window items after the windows.
+		// Added last so it draws after the panels; it is positioned to the right of them, so the
+		// ordering never matters visually.
 		Preview = new EditorPreview(Session, new Vector2(900f, 100f), new Vector2(360f, 460f));
-		Canvas.AddItem(Preview);
+		Canvas.Children.Add(Preview);
 
 		Session.NewTemplate("untitled");
 		SetOpen(false);
@@ -56,7 +56,7 @@ public class EntityEditorSystem : EngineSystem
 	private void AddPanel(EditorPanel panel)
 	{
 		_panels.Add(panel);
-		Canvas.AddItem(panel.Window);
+		Canvas.Children.Add(panel.Window);
 	}
 
 	public override void Update(IGameContext t)
@@ -76,14 +76,7 @@ public class EntityEditorSystem : EngineSystem
 		Canvas.Update(FortEngine.Time);
 	}
 
-	/// <summary>Renders the editor canvas into its own target. Call while no SpriteBatch is active.</summary>
-	public void RenderGui()
-	{
-		if (IsOpen)
-			Canvas.Render();
-	}
-
-	/// <summary>Blits the editor canvas to the back buffer. Call while no SpriteBatch is active.</summary>
+	/// <summary>Draws the editor canvas. Call while no SpriteBatch is active.</summary>
 	public void DrawGui()
 	{
 		if (IsOpen)

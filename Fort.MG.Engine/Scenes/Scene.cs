@@ -106,7 +106,6 @@ public class Scene : BaseScene
 
     public virtual void Render()
     {
-        Canvas.Render();
         SceneSystemManager.Render();
     }
 

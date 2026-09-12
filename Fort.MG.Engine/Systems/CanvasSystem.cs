@@ -9,20 +9,15 @@ public class CanvasSystem : EngineSystem
 	public override void Init()
 	{
 		base.Init();
-		Canvas = new();
+		Canvas = new Canvas(Screen.Width, Screen.Height);
 	}
 
 	public override void Update(IGameContext t)
 	{
 		base.Update(t);
-		//Canvas.UpdateInput();
+		// Layout, input routing and widget updates all happen inside Canvas.Update; there is no
+		// separate Render pass any more (Scene draws the canvas from Scene.Draw).
 		Canvas.Update(FortEngine.Time);
-	}
-
-	public override void Render()
-	{
-		base.Render();
-		Canvas.Render();
 	}
 
 	public void DrawGui()

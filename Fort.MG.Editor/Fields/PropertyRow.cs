@@ -1,6 +1,5 @@
 using Fort.MG.EntitySystem;
 using Fort.MG.Gui;
-using Fort.MG.Gui.Components;
 using Microsoft.Xna.Framework;
 
 namespace Fort.MG.Editor.Fields;
@@ -27,24 +26,22 @@ public sealed class PropertyRow : StackPanel
 		_component = component;
 		_field = field;
 
-		ItemOrientation = Orientation.Horizontal;
-		AutoSize = true;
+		Orientation = Orientation.Horizontal;
 		Spacing = 4;
 
 		var label = new Label
 		{
 			Text = field.Name,
-			Foreground = StyleManager.Foreground2Color,
+			Size = new Vector2(130f, 20f),
 		};
-		label.Size = new Vector2(130f, label.Size.Y);
-		AddItem(label);
+		Children.Add(label);
 
 		var editor = CreateEditor(field.GetValue(component));
 		if (editor != null)
-			AddItem(editor);
+			Children.Add(editor);
 	}
 
-	private GuiComponent? CreateEditor(object? value)
+	private Widget? CreateEditor(object? value)
 	{
 		var type = _field.FieldType;
 
@@ -55,16 +52,16 @@ public sealed class PropertyRow : StackPanel
 				IsChecked = value is true,
 				Size = new Vector2(20f, 20f),
 			};
-			checkbox.OnCheckedChanged += v => Commit(v);
+			checkbox.CheckedChanged += v => Commit(v);
 			return checkbox;
 		}
 
 		if (type.IsEnum)
 		{
 			var dropdown = new Dropdown();
-			dropdown.Items = new List<string>(Enum.GetNames(type));
+			dropdown.SetItems(Enum.GetNames(type));
 			dropdown.SelectedItem = value?.ToString() ?? dropdown.Items[0];
-			dropdown.OnSelectionChanged += name =>
+			dropdown.SelectionChanged += name =>
 			{
 				if (Enum.TryParse(type, name, out var parsed))
 					Commit(parsed);

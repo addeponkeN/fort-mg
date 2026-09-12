@@ -2,13 +2,18 @@
 
 > Written: mid-refactor. Original decision id: `dec-b35068138934762b`.
 > Popup/overlay decision id: `dec-0250bb65927215e8`.
-> **Status: phases 1–4 done — `Fort.MG.Gui` builds with 0 warnings / 0 errors and the phase-4 logic
-> passes a 70/70 headless probe. Next: phase 5 (consumer migration + demo), then phase 6
-> (verification + docs).**
+> Phase-5 decisions: `dec-116abf32c51a015a` (overlay-text strategy + commit phase 4 first),
+> `dec-a07f18fb74d1b06e` (GuiDemo owns the demo; skip atlas skins).
+> **Status: phases 1–5 done.** `Fort.MG.Gui` builds 0 warnings / 0 errors; `Fort.MG.sln` builds
+> **0 errors / 233 warnings** (clean `--no-incremental` build — below the documented ~243 baseline)
+> and `Fort.sln` still builds 0/0. Every consumer (`Fort.MG.Engine`, `Fort.MG.Editor`,
+> `Fort.MG.Example`) is migrated, and `Fort.MG.Example` gained a `GuiDemo` scene exercising the whole
+> widget set. Next: **phase 6** (fix `Fort.MG.Gui.Tests`, manual demo/editor play-test,
+> allocation/dispose review, `DebugDraw`, docs).
 > If you are a fresh agent/session continuing this work: read this file first, then
-> `X:\dev\Projects\Fort.MG\AI_CONTEXT.md`, then build (`§5`). The phase 1–3 rewrite is committed
-> (commit `447f031`); phase 4 is **uncommitted** on branch `auto`; `Fort.MG.Gui.Tests` is tracked
-> and does **not** compile (see below).
+> `X:\dev\Projects\Fort.MG\AI_CONTEXT.md`, then build (`§5`). Commits: phases 1–3 `447f031`,
+> phase 4 `1c5bacd`; phase 5 is **uncommitted** on branch `auto`. `Fort.MG.Gui.Tests` is tracked and
+> still does **not** compile (see below) — that is phase-6 work, not a phase-5 regression.
 
 ## 1. Goal and decisions (already approved — do not re-ask)
 
@@ -235,32 +240,60 @@ Verification (phase 4):
 - Not verified for phase 4: anything that needs a real `GraphicsDevice` (all rendering), and the
   consumer migration.
 
-### Still to do (phases 5–6)
+### Phase 5 — done (consumer migration + demo)
 
-2. ✅ **Renderer and basic widgets** — done; see "Phase 2" above. Headless tests for it are still pending.
-3. ✅ **Interactive widgets** — done; see "Phase 3" above. Headless tests still pending.
-4. ✅ **Composite widgets** — done; see "Phase 4" above (`Dropdown`, `ListBox`, `ScrollContainer`,
-   markdown), verified by the 70/70 headless probe. Headless tests deferred at the project owner's request.
-5. **Migrate consumers + demo** — audit GUI usage in `Fort.MG.Engine` (`CanvasSystem` + others),
-   `Fort.MG.Editor` (`EntityEditorSystem`, `Panels/`, `Fields/`), `Fort.MG.Example`; migrate to the
-   new API; add a `GuiDemo` scene in `Fort.MG.Example`; get `Fort.MG.sln` compiling again.
-   Consumer files that use the old Gui API (from grep): `Fort.MG.Engine/Components/Sprite.cs`,
-   `Fort.MG.Engine/Scenes/Scene.cs`, `Fort.MG.Engine/Systems/CanvasSystem.cs`,
-   `Fort.MG.Engine/Systems/DebugPrinter.cs`, `Fort.MG.Engine/Systems/PerformanceMetricsSystem.cs`,
-   `Fort.MG.Engine/Systems/SystemMessageSystem.cs`, `Fort.MG.Editor/EntityEditorSystem.cs`,
-   `Fort.MG.Editor/Fields/FieldWidgets.cs`, `Fort.MG.Editor/Fields/PropertyRow.cs`,
-   `Fort.MG.Editor/Panels/EditorPanels.cs`, `Fort.MG.Editor/Panels/EditorPreview.cs`,
-   `Fort.MG.Example/ExampleGame.cs`.
-   - Migration mapping already established: `StyleManager.ForegroundNColor` → `Theme.ForegroundN`;
-     `StackPanel.ItemOrientation` → `Orientation`; `AutoSize`/`AddItem` → measure-based layout /
-     `Children.Add`; `Image.Source` → `SourceRectangle`, `Image.Foreground` → `Tint`;
-     `Checkbox.OnCheckedChanged` → `CheckedChanged`; `TextBox` + `EditLabel` → one `TextBox`
-     (`Text`/`TextChanged`); `Dropdown.OnSelectionChanged` → `SelectionChanged`,
-     `Dropdown.Items = new List<string>(...)` → `Dropdown.SetItems(...)`,
-     `ListBox.AddItem(...)`/`Items`/`SelectedIndex` keep their shape with
-     `SelectedItemChangedEvent` → `SelectionChanged(int)` and `UpdateItemTransforms()` gone
-     (layout is automatic). `ListBox` rows must be display-only widgets (`Label`s): the list owns
-     every click, so an interactive row cannot be clicked (put such a widget beside the list).
+Decisions: `dec-116abf32c51a015a` — overlay text via **option A**: `SystemManager.DrawGui()` moved
+**outside** the ambient `SpriteBatch.Begin/End` in `FortEngine.Draw`, each overlay system owning its
+own `GuiRenderer` + `GuiResources`. `dec-a07f18fb74d1b06e` — `GuiDemo : Scene` owns the demo
+(ExampleGame drops its own canvas), and the atlas-sliced skins are dropped rather than extending the
+`Background` API.
+
+Verified: `dotnet build Fort.MG.sln -c Debug --no-incremental` → **0 errors / 233 warnings** (clean
+rebuild; below the documented ~243 baseline) and `dotnet build Fort/Fort.sln` → **0/0**. No manual
+play-test was run — that is phase-6 work.
+
+All 12 consumer files migrated:
+
+- **Engine** — `Components/Sprite.cs` (dropped the dead `using Fort.MG.Gui.Components;`),
+  `Scenes/Scene.cs` (removed `Canvas.Render()`), `Systems/CanvasSystem.cs`
+  (`new Canvas(Screen.Width, Screen.Height)`; obsolete `Render()` override deleted), `FortEngine.cs`
+  (`DrawGui` moved outside the ambient batch), and the three overlay systems (`DebugPrinter`,
+  `PerformanceMetricsSystem`, `SystemMessageSystem`) re-expressed on `GuiResources`/`GuiRenderer`.
+- **Editor** — `EntityEditorSystem.cs` (`AddItem` → `Children.Add`; `RenderGui()` **removed** — the new
+  canvas has no render target, so there is no render/blit split any more),
+  `Panels/EditorPreview.cs` (the `GuiComponent` port: `Container` base with `BackgroundColor`/
+  `BorderColor`, `RectF` gizmos via `GuiRenderer.DrawRectBorder`, input via
+  `OnPointerDown/Drag/Up` rather than `Input` statics; the `_dragMoved` flag is preserved so one drag
+  still produces exactly one undo entry), `Panels/EditorPanels.cs`, `Fields/PropertyRow.cs`,
+  `Fields/FieldWidgets.cs`.
+- **Example** — `ExampleGame.cs` + new `GuiDemo.cs`.
+
+Phase-5 migration notes / tradeoffs (deliberate, not regressions):
+
+- `Panel.ArrangeOverride` places every positionless child at the same content origin, so panel and
+  window contents are wrapped in a vertical `StackPanel` (the new `EditorPanel.Content`) instead of
+  being added flat — the old `Window`/`AddItem` stacked children implicitly.
+- `StyleManager.ForegroundNColor` was **dropped** rather than mapped: `Widget.Theme` is only reachable
+  once a widget is attached to a canvas, so per-widget `Foreground` can no longer be set at
+  construction time. Widgets now fall back to their own `Theme` defaults.
+- `PerformanceMetricsSystem` lost `TextRenderer.Shadow = true` — `GuiRenderer` has no drop-shadow.
+- `DebugPrinter` is a screen-space `DrawGui` overlay now, not camera-space `DrawGizmos` text (it is
+  registered nowhere; `SystemManager.Register<DebugPrinter>()` stays commented out).
+- `label.Size = new Vector2(130f, label.Size.Y)` became a fixed `new Vector2(130f, 20f)`: `Size` is
+  `Vector2?` and setting it overrides measurement, so there is no "width-only" constraint.
+- **Capability gap** (from `dec-a07f18fb74d1b06e`, option A): `ThreeSlice`/`NineSlice` take a whole
+  `Texture2D` + `Slices` and cannot slice an atlas sub-region, whereas the old skins passed a
+  `SpriteRegion` (which implicitly converts to `Texture2D` = the *whole atlas*, so passing one
+  directly would slice the whole atlas). The demo uses flat/colour surfaces instead; restoring
+  atlas-sliced skins needs an optional source `Rectangle` on `Background`. `GuiDemo` documents this.
+- `ExampleGame` no longer clears the back buffer after `base.Draw` — that clear existed to erase the
+  scene so the old bespoke canvas could draw over it. The demo is the scene now, so the clear is gone.
+- `ExampleGame`/`GuiDemo` dropped the now-unused `textures/world` + `textures/gui` atlas loads and the
+  `_pixel` field.
+- `EntityEditorSystem.DrawGui()` must be called where **no** batch is open (the editor canvas owns its
+  own batch).
+
+### Still to do (phase 6)
 6. **Verification + polish + docs** — full builds (`Fort.MG.sln`, `Fort.sln`), headless tests green,
    manual demo/editor check, allocation/dispose review, `DebugDraw`, update `AI_CONTEXT.md` Gui section.
 

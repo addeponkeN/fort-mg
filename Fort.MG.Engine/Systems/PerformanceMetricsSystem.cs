@@ -1,5 +1,6 @@
-﻿using Fort.MG.EntitySystem;
-using Fort.MG.Gui.Components;
+﻿using FontStashSharp;
+using Fort.MG.EntitySystem;
+using Fort.MG.Gui;
 using Fort.MG.Utils;
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
@@ -9,7 +10,9 @@ namespace Fort.MG.Systems;
 internal class PerformanceMetricsSystem : EngineSystem, IFortDrawableGui, IFortDrawable
 {
     public Vector2 Position { get; set; } = new Vector2(4);
-    private TextRenderer _textRenderer;
+    // Created at Start (resources) / on first draw (renderer); the non-null seed documents that.
+    private GuiResources _resources = null!;
+    private GuiRenderer _renderer = null!;
 
     private double _frameTime;
     private double _updateTime;
@@ -33,8 +36,7 @@ internal class PerformanceMetricsSystem : EngineSystem, IFortDrawableGui, IFortD
     public override void Start()
     {
         base.Start();
-        _textRenderer = new();
-        _textRenderer.Shadow = true;
+        _resources = new();
 
         _lastCompleteFrameTime = GetPreciseTimestamp();
 
@@ -89,11 +91,20 @@ internal class PerformanceMetricsSystem : EngineSystem, IFortDrawableGui, IFortD
 
     public void DrawGui()
     {
+        var font = _resources.GetDefaultFont();
+        if (font == null)
+            return;
+
+        _renderer ??= new GuiRenderer(Graphics.SpriteBatch);
+        _renderer.Begin(Matrix.Identity);
+
         Vector2 drawPos = Position;
-        DrawMetric($"FPS: {_fps:0.0}", ref drawPos);
-        DrawMetric($"Frame: {_frameTime:0.00} ms", ref drawPos);
-        DrawMetric($"Update: {_updateTime:0.00} ms", ref drawPos);
-        DrawMetric($"Draw: {_drawTime:0.00} ms", ref drawPos);
+        DrawMetric(font, $"FPS: {_fps:0.0}", ref drawPos);
+        DrawMetric(font, $"Frame: {_frameTime:0.00} ms", ref drawPos);
+        DrawMetric(font, $"Update: {_updateTime:0.00} ms", ref drawPos);
+        DrawMetric(font, $"Draw: {_drawTime:0.00} ms", ref drawPos);
+
+        _renderer.End();
     }
 
     public void OnDrawBegin()
@@ -123,11 +134,9 @@ internal class PerformanceMetricsSystem : EngineSystem, IFortDrawableGui, IFortD
         _fps = avgFrameTime > 0 ? 1000.0 / avgFrameTime : 0.0;
     }
 
-    private void DrawMetric(string text, ref Vector2 position)
+    private void DrawMetric(SpriteFontBase font, string text, ref Vector2 position)
     {
-        _textRenderer.Text = text;
-        _textRenderer.Position = position;
-        _textRenderer.DrawText();
+        _renderer.DrawText(font, text, position, Color.White);
         position.Y += 12 + _lineSpacing;
     }
 

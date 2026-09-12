@@ -1,6 +1,5 @@
 ﻿using Fort.MG.Assets.Data;
 using Fort.MG.EntitySystem;
-using Fort.MG.Gui.Components;
 using Fort.MG.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;

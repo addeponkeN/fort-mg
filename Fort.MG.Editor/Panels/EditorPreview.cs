@@ -1,6 +1,5 @@
 using Fort.MG.EntitySystem;
-using Fort.MG.Extensions;
-using Fort.MG.Gui.Components;
+using Fort.MG.Gui;
 using Microsoft.Xna.Framework;
 
 namespace Fort.MG.Editor.Panels;
@@ -18,7 +17,7 @@ namespace Fort.MG.Editor.Panels;
 /// re-entering <c>SpriteBatch.Begin</c> from inside the canvas transform, which the sprite path would
 /// require. Rendering real sprites in the viewport is a natural follow-up.
 /// </summary>
-public sealed class EditorPreview : GuiComponent
+public sealed class EditorPreview : Container
 {
 	private const float MinExtent = 4f;
 
@@ -34,63 +33,60 @@ public sealed class EditorPreview : GuiComponent
 		_session = session;
 		Position = position;
 		Size = size;
-		Style.Background = new Color(18, 18, 22, 255);
+		BackgroundColor = new Color(18, 18, 22, 255);
+		BorderColor = Color.DimGray;
 	}
 
-	public override void Update(GameTime gt)
+	protected override void OnPointerDown(PointerButton button, Vector2 position)
 	{
-		base.Update(gt);
-
-		if (Canvas == null)
+		if (button != PointerButton.Left)
 			return;
 
-		var mouse = Canvas.MousePosition;
-		var inside = Bounds.Contains(mouse);
+		var hit = EntityAt(position);
+		if (hit != null)
+			_session.Select(hit);
 
-		if (Input.LeftClick)
-		{
-			var hit = inside ? HitTest(mouse) : null;
-
-			if (hit != null)
-				_session.Select(hit);
-
-			_dragging = hit;
-			_dragLast = mouse;
-			_dragMoved = false;
-		}
-
-		if (_dragging != null && Input.LeftHold)
-		{
-			var delta = mouse - _dragLast;
-			if (delta != Vector2.Zero)
-			{
-				// Position3 converts world -> local against the parent, so dragging a child moves it
-				// correctly relative to its parent.
-				_dragging.Transform.Position3 += new Vector3(delta.X, delta.Y, 0f);
-				_dragLast = mouse;
-				_dragMoved = true;
-			}
-		}
-
-		if (Input.LeftRelease)
-		{
-			// One undo entry per drag rather than one per mouse-move.
-			if (_dragging != null && _dragMoved)
-				_session.Commit();
-
-			_dragging = null;
-			_dragMoved = false;
-		}
+		_dragging = hit;
+		_dragLast = position;
+		_dragMoved = false;
 	}
 
-	public override void Draw()
+	protected override void OnPointerDrag(PointerButton button, Vector2 position)
 	{
+		if (button != PointerButton.Left || _dragging == null)
+			return;
+
+		var delta = position - _dragLast;
+		if (delta == Vector2.Zero)
+			return;
+
+		// Position3 converts world -> local against the parent, so dragging a child moves it
+		// correctly relative to its parent.
+		_dragging.Transform.Position3 += new Vector3(delta.X, delta.Y, 0f);
+		_dragLast = position;
+		_dragMoved = true;
+	}
+
+	protected override void OnPointerUp(PointerButton button, Vector2 position)
+	{
+		if (button != PointerButton.Left)
+			return;
+
+		// One undo entry per drag rather than one per mouse-move.
+		if (_dragging != null && _dragMoved)
+			_session.Commit();
+
+		_dragging = null;
+		_dragMoved = false;
+	}
+
+	public override void Draw(GuiRenderer renderer)
+	{
+		// Paints the background and the border; the preview has no children.
+		base.Draw(renderer);
+
 		if (!IsVisible)
 			return;
-
-		var bounds = Bounds;
-		bounds.DrawRec(Style.Background);
-		bounds.DrawLined(Color.DimGray);
 
 		var root = _session.Root;
 		if (root == null)
@@ -108,27 +104,28 @@ public sealed class EditorPreview : GuiComponent
 			{
 				var highlight = rect;
 				highlight.Inflate(2, 2);
-				highlight.DrawLined(Color.Orange);
+				renderer.DrawRectBorder(highlight, Color.Orange, 1f);
 			}
 
-			rect.DrawLined(Color.SteelBlue);
+			renderer.DrawRectBorder(rect, Color.SteelBlue, 1f);
 		}
 	}
 
-	private Rectangle EntityRect(Entity entity)
+	/// <summary>Gizmo rectangle for an entity, in canvas coordinates.</summary>
+	private RectF EntityRect(Entity entity)
 	{
 		var world = entity.Transform.Position;
 		var size = entity.Transform.Size;
 
-		return new Rectangle(
-			(int)(Bounds.X + world.X),
-			(int)(Bounds.Y + world.Y),
-			(int)Math.Max(size.X, MinExtent),
-			(int)Math.Max(size.Y, MinExtent));
+		return new RectF(
+			Bounds.X + world.X,
+			Bounds.Y + world.Y,
+			Math.Max(size.X, MinExtent),
+			Math.Max(size.Y, MinExtent));
 	}
 
-	/// <summary>Topmost entity whose bounds contain <paramref name="point"/> (last one wins).</summary>
-	private Entity? HitTest(Vector2 point)
+	/// <summary>Topmost entity whose gizmo contains <paramref name="point"/> (last one wins).</summary>
+	private Entity? EntityAt(Vector2 point)
 	{
 		var root = _session.Root;
 		if (root == null)

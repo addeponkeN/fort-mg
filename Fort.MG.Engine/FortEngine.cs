@@ -122,8 +122,11 @@ public static class FortEngine
 	{
 		Graphics.SpriteBatch.Begin();
 		SystemManager.Draw();
-		SystemManager.DrawGui();
 		Graphics.SpriteBatch.End();
+
+		// GUI is drawn outside the ambient batch: the GuiRenderer used by Canvas and by the
+		// overlay systems opens its own SpriteBatch.Begin, and nesting Begin calls throws.
+		SystemManager.DrawGui();
 	}
 
 	public static void Exit()

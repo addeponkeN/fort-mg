@@ -9,7 +9,7 @@ internal static class CoreTypesTests
 	{
 		TestRunner.Add("RectF: edges, center and containment", RectFEdgesAndContainment);
 		TestRunner.Add("RectF: containment is half-open (right/bottom exclusive)", RectFHalfOpenContainment);
-		TestRunner.Add("RectF: ToRectangle truncates and clamps negative sizes", RectFToRectangle);
+		TestRunner.Add("RectF: ToRectangle floors the origin, ceils the extent and clamps negative sizes", RectFToRectangle);
 		TestRunner.Add("RectF: Inflate grows the rect in place", RectFInflate);
 		TestRunner.Add("RectF: equality operators compare all four fields", RectFEquality);
 		TestRunner.Add("Thickness: constructors expand as documented", ThicknessConstructors);
@@ -45,9 +45,15 @@ internal static class CoreTypesTests
 
 	private static void RectFToRectangle()
 	{
-		var rect = new RectF(1.9f, 2.1f, 3.2f, 4.9f).ToRectangle();
-		Assert.Equal(new Rectangle(1, 2, 3, 4), rect);
+		// The origin is floored and the far edge is ceiled, so a fractional rect always covers every
+		// pixel it touches — slices drawn side by side cannot leave a 1px seam between them.
+		var fractional = new RectF(1.9f, 2.1f, 3.2f, 4.9f).ToRectangle();
+		Assert.Equal(new Rectangle(1, 2, 5, 5), fractional);
 
+		var integral = new RectF(1, 2, 3, 4).ToRectangle();
+		Assert.Equal(new Rectangle(1, 2, 3, 4), integral);
+
+		// An inverted rect collapses to zero rather than carrying negative extents.
 		var negative = new RectF(5, 5, -10, -10).ToRectangle();
 		Assert.Equal(new Rectangle(5, 5, 0, 0), negative);
 	}

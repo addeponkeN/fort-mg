@@ -117,13 +117,19 @@ internal static class FocusTests
 
 	private static void CycleBackwardWraps()
 	{
-		var (_, a, _, c, focus) = BuildTree();
+		var (_, a, b, c, focus) = BuildTree();
 
 		focus.CycleFocus(-1);
 		Assert.Same(c, focus.Focused, "backward cycling from no focus starts at the last widget");
 
 		focus.CycleFocus(-1);
-		Assert.Same(a, focus.Focused, "backward cycling wraps to the first widget");
+		Assert.Same(b, focus.Focused, "backward cycling steps to the previous widget");
+
+		focus.CycleFocus(-1);
+		Assert.Same(a, focus.Focused);
+
+		focus.CycleFocus(-1);
+		Assert.Same(c, focus.Focused, "backward cycling wraps from the first widget to the last");
 	}
 
 	private static void TabDrivesCycle()

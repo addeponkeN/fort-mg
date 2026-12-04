@@ -171,6 +171,8 @@ it contains no source files of its own.
   falls back to calling `.Serialize()`/`.Deserialize()` on nested types).
 - Example messages (`Fort.MG.Network.Messages/Messages.cs`): `EntitySpawnMessage`,
   `EntityRemoveMessage`, `EntityPositionMessage`, `EntityPositionSmoothMessage`, `EntityStateMessage`.
+  Every `[NetData]` type in that project carries an **explicit** wire id in the reserved
+  **100–199** band (host applications use 1–99); see `NetDataAttribute`/`MessageFactory` docs.
 
 ### Fort.MG (core)
 - `FortCoreGame : Game` — MonoGame `Game` subclass exposing overridable

@@ -93,7 +93,7 @@ internal static class Assert
 		}
 	}
 
-	private static string Join<T>(IReadOnlyList<T> items) => string.Join(", ", items.Select(Format));
+	private static string Join<T>(IReadOnlyList<T> items) => string.Join(", ", items.Select(item => Format(item)));
 
 	private static string Format(object? value) => value switch
 	{

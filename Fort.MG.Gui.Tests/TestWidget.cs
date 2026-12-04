@@ -29,6 +29,7 @@ internal sealed class TestWidget : Widget
 	public Vector2 LastPointerPosition;
 	public PointerButton LastPointerButton;
 	public Keys LastKey;
+	public KeyModifiers LastKeyModifiers;
 	public char LastCharacter;
 	public bool LastFocused;
 
@@ -67,10 +68,11 @@ internal sealed class TestWidget : Widget
 
 	protected override void OnScroll(int delta) => ScrollTotal += delta;
 
-	protected override void OnKeyDown(Keys key)
+	protected override void OnKeyDown(Keys key, KeyModifiers modifiers)
 	{
 		KeyCount++;
 		LastKey = key;
+		LastKeyModifiers = modifiers;
 	}
 
 	protected override void OnTextInput(char character)

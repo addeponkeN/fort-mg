@@ -17,6 +17,7 @@ public class ClientNetManager : EngineSystem
 
     public void Connect()
     {
+        _client.RegisterMessages<Fort.MG.Network.Messages.EntitySpawnMessage>();
         _client.ConnectedEvent += ClientOnConnectedEvent;
         _client.DisconnectedEvent += ClientOnDisconnectedEvent;
         _client.Connect("localhost", 27150, "gammerslame");

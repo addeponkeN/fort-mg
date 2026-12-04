@@ -52,6 +52,7 @@ public class FortGameServer
 
         Net = new NetServer();
         Net.Start(Config.Port);
+        Net.RegisterMessages<Fort.MG.Network.Messages.EntitySpawnMessage>();
         Logger.Info($"Listening on port {Config.Port}");
 
         Logger.Info("Initializing...");
@@ -136,6 +137,13 @@ public class Session
     internal FortGameServer Server;
 
     public MessageListener Listener { get; private set; }
+
+    /// <summary>
+    /// When true (default) this session pumps the transport on its own thread (poll + dispatch).
+    /// Only one owner may pump a given server's NetManager; set false and pump elsewhere if the
+    /// server grows more than one session.
+    /// </summary>
+    public bool AutoPump { get; set; } = true;
 
     protected ServerScene Scene { get; private set; }
 
@@ -231,7 +239,11 @@ public class Session
 
     private void ProcessMessages()
     {
-        Server.Net.Update();
+        if (!AutoPump)
+            return;
+
+        // Single pump per server: poll LiteNetLib and dispatch messages on this session thread.
+        Listener.Pump();
     }
 
     private void UpdateInternal(IGameContext gt)

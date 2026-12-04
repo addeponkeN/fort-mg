@@ -34,7 +34,7 @@ internal static class WidgetTreeTests
 
 		Assert.Equal(1, parent.Children.Count);
 		Assert.Same(parent, child.Parent);
-		Assert.Same(parent, parent.Children[0]);
+		Assert.Same(child, parent.Children[0]);
 		Assert.True(parent.Children.Contains(child));
 		Assert.Equal(0, parent.Children.IndexOf(child));
 		Assert.Equal(1, child.AddedToTreeCount);
